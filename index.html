@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1120">
+<title>مكتب الوكلاء</title>
+<meta name="description" content="مكتب وكلاء شغال في المتصفح: أرضية isometric، فرق، أوامر، وردود محفوظة. من غير سيرفر ومن غير اشتراك.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1220'/%3E%3Cpath d='M16 6 27 12 16 18 5 12z' fill='%232dd4bf'/%3E%3Cpath d='M5 12v8l11 6 11-6v-8l-11 6z' fill='%2314a89a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🏢</span>
+      <div class="brand-text">
+        <h1>مكتب الوكلاء</h1>
+        <p id="modeLabel" class="sub">وضع تجريبي</p>
+      </div>
+    </div>
+
+    <div id="statusbar" class="statusbar" aria-label="حالة الوكلاء"></div>
+
+    <div class="top-actions">
+      <button id="quickSettings" class="iconbtn" title="الإعدادات" aria-label="الإعدادات">⚙️</button>
+      <button id="menuBtn" class="iconbtn" title="القائمة" aria-label="القائمة" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button role="tab" data-tab="floor" class="active" aria-selected="true">الأرضية</button>
+    <button role="tab" data-tab="teams" aria-selected="false">الفرق</button>
+    <button role="tab" data-tab="agents" aria-selected="false">الوكلاء</button>
+  </nav>
+
+  <main>
+    <section id="view-floor" class="view active" role="tabpanel">
+      <div class="floor-toolbar">
+        <div class="legend" id="legend"></div>
+        <div class="view-toggle" id="floorViewToggle" role="group" aria-label="طريقة العرض">
+          <button data-view="floor" class="active">الأرضية</button>
+          <button data-view="cards">بطاقات</button>
+        </div>
+      </div>
+      <div class="floor-wrap" id="floorWrap">
+        <svg id="floor" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="أرضية المكتب"></svg>
+      </div>
+      <div class="agent-cards" id="floorCards"></div>
+    </section>
+
+    <section id="view-teams" class="view" role="tabpanel"></section>
+    <section id="view-agents" class="view" role="tabpanel"></section>
+  </main>
+
+  <footer class="foot">
+    <span>كل البيانات محفوظة في المتصفح بس. مفيش سيرفر ومفيش حساب.</span>
+    <button id="footExport" class="linkbtn">تصدير نسخة</button>
+  </footer>
+</div>
+
+<div id="scrim" class="scrim" hidden></div>
+
+<aside id="drawer" class="drawer" aria-hidden="true" aria-label="القائمة">
+  <div class="drawer-head">
+    <strong>القائمة</strong>
+    <button class="iconbtn" id="drawerClose" aria-label="إغلاق">✕</button>
+  </div>
+  <ul class="menu" id="menu"></ul>
+  <div class="drawer-foot">
+    <span id="drawerMode"></span>
+  </div>
+</aside>
+
+<aside id="panel" class="panel" aria-hidden="true" aria-label="شاشة الوكيل">
+  <div class="panel-head">
+    <div class="panel-who">
+      <span class="avatar" id="panelAvatar">🤖</span>
+      <div>
+        <strong id="panelName">وكيل</strong>
+        <small id="panelRole">دور</small>
+      </div>
+    </div>
+    <div class="panel-actions">
+      <span id="panelStatus" class="pill"></span>
+      <button class="iconbtn" id="panelClose" aria-label="إغلاق">✕</button>
+    </div>
+  </div>
+  <div class="panel-tabs" id="panelTabs">
+    <button data-ptab="tasks" class="active">الأوامر</button>
+    <button data-ptab="chat">الحوار</button>
+    <button data-ptab="send">أمر جديد</button>
+  </div>
+  <div class="panel-body" id="panelBody"></div>
+</aside>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <strong id="modalTitle">القائمة</strong>
+      <button class="iconbtn" id="modalClose" aria-label="إغلاق">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="providers.js"></script>
+<script src="office.js"></script>
+<script src="menus.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
