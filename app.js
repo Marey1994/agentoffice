@@ -3,6 +3,8 @@
   'use strict';
 
   const STORE = 'agentoffice.v1';
+  const SECRET_STORE = 'agentoffice.v1.secret';
+  const STATUS_KEYS = ['working', 'waiting', 'done', 'idle'];
   const ROWS = [
     { name: 'مدير المكتب' },
     { name: 'الإدارة' },
@@ -13,6 +15,22 @@
   const COLORS = ['#2dd4bf', '#f5b544', '#60a5fa', '#f472b6', '#a78bfa', '#34d399', '#fb923c', '#38bdf8'];
 
   const STATUS_AR = { working: 'شغال', waiting: 'مستني', done: 'خلص', idle: 'فاضي' };
+
+  function statusKey(value) {
+    return STATUS_KEYS.indexOf(value) > -1 ? value : 'idle';
+  }
+
+  function safeColor(value) {
+    const s = String(value || '').trim();
+    return /^#[0-9a-f]{3,8}$/i.test(s) ? s : '#2dd4bf';
+  }
+
+  function el(tag, className, text) {
+    const n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
 
   function uid(prefix) {
     return (prefix || 'id') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -85,10 +103,39 @@
     saveTimer = setTimeout(flush, 200);
   }
 
+  function secretOf(settings) {
+    const s = settings || {};
+    return { apiKey: String(s.apiKey || ''), proxyToken: String(s.proxyToken || '') };
+  }
+
+  function readSecret() {
+    try {
+      const raw = sessionStorage.getItem(SECRET_STORE);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      return { apiKey: String(parsed.apiKey || ''), proxyToken: String(parsed.proxyToken || '') };
+    } catch (e) {
+      return null;
+    }
+  }
+
   function flush() {
     saveTimer = null;
     try {
-      localStorage.setItem(STORE, JSON.stringify(state));
+      // الحالة بتتحفظ من غير مفاتيح. المفتاح بيعيش في sessionStorage (عمر التاب) بس.
+      const copy = JSON.parse(JSON.stringify(state));
+      if (copy.settings) {
+        copy.settings.apiKey = '';
+        copy.settings.proxyToken = '';
+      }
+      localStorage.setItem(STORE, JSON.stringify(copy));
+      const secret = secretOf(state.settings);
+      if (secret.apiKey || secret.proxyToken) {
+        sessionStorage.setItem(SECRET_STORE, JSON.stringify(secret));
+      } else {
+        sessionStorage.removeItem(SECRET_STORE);
+      }
     } catch (e) {
       pushError('الحفظ', 'مش قادر أحفظ في المتصفح: ' + e.message);
     }
@@ -96,18 +143,36 @@
 
   function load() {
     let raw = null;
+    let saved = null;
     try {
       raw = localStorage.getItem(STORE);
     } catch (e) { /* التخزين مقفول */ }
-    if (!raw) return seed();
-    try {
-      const parsed = JSON.parse(raw);
-      return migrate(parsed);
-    } catch (e) {
-      const fresh = seed();
-      fresh.errors.push({ at: new Date().toISOString(), where: 'التحميل', message: 'النسخة المحفوظة كانت تالفة، بدأنا من جديد.' });
-      return fresh;
+    if (raw) {
+      try {
+        saved = JSON.parse(raw);
+      } catch (e) {
+        const fresh = seed();
+        fresh.errors.push({ at: new Date().toISOString(), where: 'التحميل', message: 'النسخة المحفوظة كانت تالفة، بدأنا من جديد.' });
+        return fresh;
+      }
     }
+    const out = saved ? migrate(saved) : seed();
+    let secret = readSecret();
+    const legacy = saved && saved.settings ? secretOf(saved.settings) : null;
+    const hasLegacy = !!(legacy && (legacy.apiKey || legacy.proxyToken));
+    if (!secret && hasLegacy) secret = legacy;
+    if (secret) {
+      out.settings.apiKey = secret.apiKey;
+      out.settings.proxyToken = secret.proxyToken;
+    }
+    if (hasLegacy) {
+      out.errors.unshift({
+        at: new Date().toISOString(),
+        where: 'الأمان',
+        message: 'المفتاح القديم اتشال من التخزين الدائم واتنقل لذاكرة التاب الحالي. أول ما تقفل التاب هتحتاج تلصقه تاني.',
+      });
+    }
+    return out;
   }
 
   function migrate(s) {
@@ -131,8 +196,8 @@
       emoji: a.emoji || '🤖',
       row: typeof a.row === 'number' ? a.row : 3,
       track: a.track || 'default',
-      color: a.color || COLORS[i % COLORS.length],
-      status: a.status || 'idle',
+      color: safeColor(a.color || COLORS[i % COLORS.length]),
+      status: statusKey(a.status),
       paused: !!a.paused,
       tasks: Array.isArray(a.tasks) ? a.tasks : [],
       messages: Array.isArray(a.messages) ? a.messages : [],
@@ -236,8 +301,10 @@
 
   function renderMode() {
     const label = $('#modeLabel');
-    const p = state.settings.provider;
-    const live = (p === 'gemini' || p === 'groq' || p === 'proxy');
+    const s = state.settings;
+    // المفتاح بيعيش في التاب بس، فالحالة بتتحسب من اللي موجود فعلاً دلوقتي.
+    const live = ((s.provider === 'gemini' || s.provider === 'groq') && !!s.apiKey) ||
+      (s.provider === 'proxy' && !!s.proxyUrl);
     label.textContent = live ? 'متصل: ' + providerLabel() : 'وضع تجريبي · ردود جاهزة';
     label.className = 'sub ' + (live ? 'live' : 'demo');
     $('#drawerMode').textContent = live ? providerLabel() : 'وضع تجريبي';
@@ -285,17 +352,22 @@
     while (box.firstChild) box.removeChild(box.firstChild);
     state.agents.forEach((a) => {
       const last = lastAgentMessage(a);
+      const st = statusKey(a.status);
       const card = document.createElement('button');
       card.className = 'agent-card';
       card.onclick = () => openAgent(a.id);
-      card.innerHTML =
-        '<span class="avatar" style="border-color:' + a.color + '55">' + a.emoji + '</span>' +
-        '<span class="ac-main">' +
-        '<span class="ac-name">' + esc(a.name) + '</span>' +
-        '<span class="ac-meta">' + esc(a.role) + ' · ' + esc(state.rows[a.row] ? state.rows[a.row].name : '') + '</span>' +
-        '<span class="ac-last">' + (last ? esc(firstLine(last.text, 90)) : 'مفيش رد لسه') + '</span>' +
-        '</span>' +
-        '<span class="pill ' + a.status + '">' + STATUS_AR[a.status] + '</span>';
+
+      const avatar = el('span', 'avatar', a.emoji);
+      avatar.style.borderColor = safeColor(a.color) + '55';
+
+      const main = el('span', 'ac-main');
+      main.appendChild(el('span', 'ac-name', a.name));
+      main.appendChild(el('span', 'ac-meta', (a.role || '') + ' · ' + (state.rows[a.row] ? state.rows[a.row].name : '')));
+      main.appendChild(el('span', 'ac-last', last ? firstLine(last.text, 90) : 'مفيش رد لسه'));
+
+      card.appendChild(avatar);
+      card.appendChild(main);
+      card.appendChild(el('span', 'pill ' + st, STATUS_AR[st]));
       box.appendChild(card);
     });
   }
@@ -344,9 +416,11 @@
       const chips = document.createElement('div');
       chips.className = 'member-chips';
       members.forEach((m) => {
+        const st = statusKey(m.status);
         const chip = document.createElement('button');
         chip.className = 'mchip';
-        chip.innerHTML = '<i class="dot ' + (m.status === 'idle' ? '' : m.status) + '"></i>' + esc(m.emoji + ' ' + m.name);
+        chip.appendChild(el('i', 'dot ' + (st === 'idle' ? '' : st)));
+        chip.appendChild(document.createTextNode((m.emoji || '') + ' ' + (m.name || '')));
         chip.onclick = () => openAgent(m.id);
         chips.appendChild(chip);
       });
@@ -372,15 +446,35 @@
     const tbody = document.createElement('tbody');
     state.agents.forEach((a) => {
       const last = lastAgentMessage(a);
+      const st = statusKey(a.status);
       const tr = document.createElement('tr');
       tr.className = 'row-click';
       tr.onclick = () => openAgent(a.id);
-      tr.innerHTML =
-        '<td><span style="display:inline-flex;align-items:center;gap:8px"><span class="avatar" style="width:30px;height:30px;font-size:14px">' + a.emoji + '</span>' + esc(a.name) + '</span></td>' +
-        '<td>' + esc(a.role) + '</td>' +
-        '<td><span class="pill ' + a.status + '">' + STATUS_AR[a.status] + '</span></td>' +
-        '<td class="cell-last">' + (last ? esc(firstLine(last.text, 70)) : '—') + '</td>' +
-        '<td>' + openTasks(a).length + '</td>';
+
+      const who = el('td');
+      const whoWrap = el('span');
+      whoWrap.style.display = 'inline-flex';
+      whoWrap.style.alignItems = 'center';
+      whoWrap.style.gap = '8px';
+      const avatar = el('span', 'avatar', a.emoji);
+      avatar.style.width = '30px';
+      avatar.style.height = '30px';
+      avatar.style.fontSize = '14px';
+      whoWrap.appendChild(avatar);
+      whoWrap.appendChild(document.createTextNode(a.name || ''));
+      who.appendChild(whoWrap);
+
+      const role = el('td', null, a.role);
+      const status = el('td');
+      status.appendChild(el('span', 'pill ' + st, STATUS_AR[st]));
+      const lastCell = el('td', 'cell-last', last ? firstLine(last.text, 70) : '—');
+      const openCell = el('td', null, String(openTasks(a).length));
+
+      tr.appendChild(who);
+      tr.appendChild(role);
+      tr.appendChild(status);
+      tr.appendChild(lastCell);
+      tr.appendChild(openCell);
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -518,9 +612,9 @@
       wrap.className = 'msg ' + (m.role === 'user' ? 'user' : 'agent');
       const meta = document.createElement('div');
       meta.className = 'msg-meta';
-      meta.innerHTML = (m.role === 'user' ? 'أمرك' : a.name) + ' · ' + timeOf(m.at) +
-        (m.provider === 'demo' ? '<span class="tag-demo">تجريبي</span>' : '') +
-        (m.error ? '<span class="tag-err">خطأ</span>' : '');
+      meta.appendChild(document.createTextNode((m.role === 'user' ? 'أمرك' : (a.name || '')) + ' · ' + timeOf(m.at)));
+      if (m.provider === 'demo') meta.appendChild(el('span', 'tag-demo', 'تجريبي'));
+      if (m.error) meta.appendChild(el('span', 'tag-err', 'خطأ'));
       wrap.appendChild(meta);
       const text = document.createElement('div');
       text.textContent = m.text;
@@ -731,6 +825,7 @@
   function exportData() {
     const copy = JSON.parse(JSON.stringify(state));
     copy.settings.apiKey = '';
+    copy.settings.proxyToken = '';
     const blob = new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -756,9 +851,12 @@
         }
         if (!confirm('الاستيراد هيمسح البيانات الحالية ويحط بيانات الملف. نكمل؟')) return;
         const keepKey = state.settings.apiKey;
+        const keepToken = state.settings.proxyToken;
         const keepProvider = state.settings.provider;
         state = migrate(parsed);
-        if (!state.settings.apiKey) state.settings.apiKey = keepKey;
+        // المفتاح مش بييجي من الملف أبدًا: بيفضل اللي في التاب الحالي.
+        state.settings.apiKey = keepKey;
+        state.settings.proxyToken = keepToken;
         if (!state.settings.provider) state.settings.provider = keepProvider;
         flush();
         render();
@@ -781,6 +879,7 @@
   function resetAll() {
     try {
       localStorage.removeItem(STORE);
+      sessionStorage.removeItem(SECRET_STORE);
     } catch (e) { /* تجاهل */ }
     state = seed();
     flush();
