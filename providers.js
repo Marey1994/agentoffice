@@ -104,6 +104,41 @@
     return String(msg || 'خطأ غير معروف');
   }
 
+  // تنقية أي مفتاح أو سر من رسايل الخطأ قبل ما تتعرض أو تتحفظ.
+  const SECRETS = [];
+
+  function registerSecret(value) {
+    const v = String(value || '').trim();
+    if (v.length >= 6 && SECRETS.indexOf(v) === -1) SECRETS.push(v);
+  }
+
+  // أي مفتاح جوه عنوان (زي ?key=...) بيتسجل كسر ويتشال من رسايل الخطأ.
+  function registerFromUrl(url) {
+    const s = String(url || '');
+    const re = /[?&]([^=&#]+)=([^&#\s]+)/g;
+    let m;
+    while ((m = re.exec(s))) {
+      let name = m[1];
+      let value = m[2];
+      try { name = decodeURIComponent(name); value = decodeURIComponent(value); } catch (e) { /* سيبها زي ما هي */ }
+      if (/^(key|apikey|api_key|token|access_token|secret)$/i.test(name)) registerSecret(value);
+    }
+  }
+
+  function scrub(text) {
+    let s = String(text === undefined || text === null ? '' : text);
+    s = s.replace(/((?:key|api_key|apiKey|token|access_token|secret)=)[^&\s"'<>|]+/gi, '$1[محذوف]');
+    s = s.replace(/(Bearer\s+)[A-Za-z0-9._\-]{6,}/gi, '$1[محذوف]');
+    s = s.replace(/(x-ao-secret\s*[:=]\s*)\S+/gi, '$1[محذوف]');
+    SECRETS.forEach((sec) => {
+      s = s.split(sec).join('[محذوف]');
+      let enc = '';
+      try { enc = encodeURIComponent(sec); } catch (e) { enc = ''; }
+      if (enc && enc !== sec) s = s.split(enc).join('[محذوف]');
+    });
+    return s;
+  }
+
   function parseGemini(data) {
     const cand = data && data.candidates && data.candidates[0];
     const parts = cand && cand.content && cand.content.parts;
@@ -167,6 +202,21 @@
   const GROQ_DEFAULT = 'llama-3.3-70b-versatile';
 
   async function callModel(cfg, payload) {
+    registerSecret(cfg && cfg.apiKey);
+    registerSecret(cfg && cfg.proxyToken);
+    registerFromUrl(cfg && cfg.proxyUrl);
+    try {
+      return await callModelRaw(cfg, payload);
+    } catch (e) {
+      const message = e && e.message ? e.message : String(e);
+      const clean = scrub(message);
+      const err = new Error(clean);
+      err.provider = e && e.provider;
+      throw err;
+    }
+  }
+
+  async function callModelRaw(cfg, payload) {
     const provider = cfg.provider || 'demo';
     const system = payload.system || '';
     const messages = payload.messages || [];
