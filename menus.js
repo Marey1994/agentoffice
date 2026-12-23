@@ -383,8 +383,8 @@
     const tokenInput = h('input', { type: 'password', value: s.proxyToken || '', placeholder: 'سر مشترك (اختياري)', dir: 'ltr', autocomplete: 'off' });
     const result = h('div', { class: 'hint', text: '' });
 
-    const keyField = field('المفتاح (بيتحفظ في المتصفح بس)', keyInput,
-      'المفتاح مش بيتبعت لأي مكان غير المزوّد نفسه. لو مش عايز تحطه هنا، استخدم وسيط.');
+    const keyField = field('المفتاح (بيتحفظ في التاب ده بس)', keyInput,
+      'المفتاح بيفضل معاك لو عملت تحديث للصفحة، وبيتمسح أول ما تقفل التاب أو تفتح تاب جديد. مش بيتبعت لأي مكان غير المزوّد نفسه. لو مش عايز تلصقه كل مرة، استخدم وسيط.');
 
     const modelField = field('الموديل', modelInput, 'سيبه فاضي لاستخدام الافتراضي.');
     const proxyField = field('عنوان الوسيط', proxyInput,
@@ -457,7 +457,7 @@
       result,
       sectionTitle('النسخ الاحتياطي'),
       h('div', { class: 'row' }, exportBtn, importBtn, importInput),
-      h('div', { class: 'hint', text: 'الملف فيه كل حاجة ما عدا المفتاح (بيتشال عن قصد).' }),
+      h('div', { class: 'hint', text: 'الملف فيه كل حاجة ما عدا المفتاح والسر المشترك (بيتشالوا عن قصد، والاستيراد مش بياخد مفتاح من أي ملف).' }),
       sectionTitle('منطقة الخطر'),
       h('div', { class: 'row' }, resetBtn),
       h('div', { class: 'hint', text: 'حجم البيانات المحفوظة: ' + bytes }));
